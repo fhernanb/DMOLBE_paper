@@ -12,6 +12,7 @@ y <- c(8, 16, 15, 24, 26, 26, 38, 43, 46, 45, 57, 64, 65, 73, 73, 86, 89, 97, 10
        6, 9, 7, 4, 6, 5, 3, 5)
 
 library(fitdistrplus)
+library(DiscreteDists)
 
 fit <- gof <- NULL
 fit <- fitdist(y, "DMOLBE", start=list(mu=2, sigma=3))
@@ -20,7 +21,7 @@ gof <- gofstat(fit, discrete=TRUE)
 gof[c("chisq", "chisqpvalue")]
 
 fit <- gof <- NULL
-fit <- fitdist(y, "PO", start=list(mu=2))
+fit <- fitdist(y, "pois", start=list(lambda=40))
 fit
 gof <- gofstat(fit, discrete=TRUE)
 gof[c("chisq", "chisqpvalue")]
@@ -31,12 +32,16 @@ fit
 gof <- gofstat(fit, discrete=TRUE)
 gof[c("chisq", "chisqpvalue")]
 
-fit <- gof <- NULL
-fit <- fitdist(y, "COMPO2", start=list(mu=10, sigma=0))
-fit
-gof <- gofstat(fit, discrete=TRUE)
+source("Scripts/helper.R")
+manual_object <- make_manual_fitdist(
+  data     = y,
+  distname = "COMPO2",
+  estimate = c(mu=110, sigma=-5),
+  discrete = TRUE
+)
+gof <- NULL
+gof <- gofstat(manual_object)
 gof[c("chisq", "chisqpvalue")]
-
 
 fit <- gof <- NULL
 fit <- fitdist(y, "NBI", start=list(mu=0.5, sigma=0.5))
@@ -47,10 +52,13 @@ gof[c("chisq", "chisqpvalue")]
 library(DiscreteDists)
 library(gamlss)
 
+source("scripts/Functions.R")
 chisq_test(y, family=DMOLBE)
-chisq_test(y, family=DBH)
 chisq_test(y, family=PO)
+chisq_test(y, family=DBH)
+chisq_test(y, family=COMPO2)
 chisq_test(y, family=NBI)
+chisq_test(y, family=ZIP)
 
 # Data Set II (daily death due to coronavirus in Pakistan). The second data
 # set is the daily deaths due to coronavirus in Pakistan from 18 March
@@ -67,11 +75,19 @@ y <- c(1, 6, 6, 4, 4, 4, 1, 20, 5, 2, 3, 15, 17, 7, 8, 25,
        101, 107, 88, 178, 110, 136, 118, 136, 153, 119, 
        89, 105, 60, 148, 59, 73, 83, 49, 137, 91)
 
+histDist(y, family=PO)
+
+library(fitdistrplus)
+fitdist(y, "pois", start=list(lambda=5))
+
 library(DiscreteDists)
 library(gamlss)
 
+source("scripts/Functions.R")
 chisq_test(y, family=DMOLBE)
-chisq_test(y, family=DBH)
 chisq_test(y, family=PO)
+chisq_test(y, family=DBH)
+chisq_test(y, family=COMPO2)
 chisq_test(y, family=NBI)
+chisq_test(y, family=ZIP)
 

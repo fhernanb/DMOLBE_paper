@@ -11,7 +11,8 @@ chisq_test <- function(y, family, min_expected = 5) {
   FA <- gamlss.dist::as.gamlss.family(family)
   fam_name <- FA$family[1]
   
-  fit <- gamlss::histDist(y = y, family = FA, plot = FALSE)
+  fit <- gamlss::histDist(y = y, family = FA, plot = FALSE,
+                          control=gamlss.control(n.cyc=1000))
   
   if (isFALSE(fit$converged)) {
     warning("Model did not converge for family: ", fam_name)

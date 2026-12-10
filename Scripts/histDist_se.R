@@ -1,0 +1,222 @@
+library(gamlss)
+library(MASS)
+
+histDist_se <- function (y, family = NO, freq = NULL, density = FALSE, nbins = 10, 
+                         xlim = NULL, ylim = NULL, main = NULL, xlab = NULL, ylab = NULL, 
+                         data = NULL, col.hist = "gray", border.hist = "blue", fg.hist = rainbow(12)[9], 
+                         line.wd = 2, line.ty = c(1, 2), line.col = c(2, 3), col.main = "blue4", 
+                         col.lab = "blue4", col.axis = "blue", ...) 
+{
+  FA <- as.gamlss.family(family)
+  fname <- FA$family[1]
+  dfun <- paste("d", fname, sep = "")
+  lpar <- length(FA$parameters)
+  typeDist <- FA$type
+  subsY <- substitute(y)
+  
+  if (!is.null(data)) {
+    y <- get(deparse(substitute(y)), envir = as.environment(data))
+    if (deparse(substitute(freq)) != "NULL") 
+      freq <- get(deparse(substitute(freq)), envir = as.environment(data))
+  }
+  
+  switch(typeDist, Continuous = {
+    extra <- (max(y, na.rm = TRUE) - min(y, na.rm = TRUE))/5
+    xmin <- if (is.null(xlim)) min(y, na.rm = TRUE) - extra else xlim[1]
+    xmax <- if (is.null(xlim)) max(y, na.rm = TRUE) + extra else xlim[2]
+    if (!FA$y.valid(xmin)) xmin <- 0.001
+    if (!FA$y.valid(xmax)) xmax <- 0.999
+    x1 <- seq(xmin, xmax, length = 101)
+  }, Discrete = {
+    if (fname %in% gamlss:::.gamlss.bi.list) {
+      if (NCOL(y) == 1) {
+        x1 <- c(0, 1)
+        bd <- rep(1, 2)
+      } else {
+        if (any(abs(y - round(y)) > 0.001)) {
+          warning("non-integer counts in a binomial GAMLSS!")
+        }
+        bd <- y[, 1] + y[, 2]
+        y1 <- y[, 1]
+        if (any(y1 < 0 | y1 > bd)) stop("y values must be 0 <= y <= N")
+        xmin <- if (is.null(xlim[1])) {
+          if (all(bd == bd[1])) min(y1, na.rm = TRUE) else 0
+        } else xlim[1]
+        xmax <- if (is.null(xlim)) {
+          if (all(bd == bd[1])) max(bd, na.rm = TRUE) else 1
+        } else xlim[2]
+        x1 <- seq(xmin, xmax, by = 1)
+      }
+    } else {
+      xmin <- if (is.null(xlim)) min(y, na.rm = TRUE) else xlim[1]
+      xmax <- if (is.null(xlim)) max(y, na.rm = TRUE) else xlim[2]
+      x1 <- seq(xmin, xmax, by = 1)
+    }
+  }, Mixed = {
+    stop("Mixed distributions are not implemented yet")
+  })
+  
+  if (is.null(freq)) {
+    mod <- try(gamlssML(y, family = fname), silent = TRUE)
+    if (any(class(mod) %in% "try-error")) {
+      mod <- try(gamlss(y ~ 1, family = fname, ...))
+    }
+  } else {
+    mod <- try(gamlssML(y, weights = freq, family = fname, ...), silent = TRUE)
+    if (any(class(mod) %in% "try-error")) {
+      mod <- try(gamlss(y ~ 1, weights = freq, family = fname, ...))
+    }
+  }
+  
+  mod$call$family <- eval(as.expression(fname))
+  if (mod$method == "BFGS" || mod$method == "nlminb") {
+    mod$call$formula <- subsY
+  } else {
+    mod$call$formula[[2]] <- subsY
+  }
+  if (!is.null(data)) 
+    mod$call$data <- substitute(data)
+  
+  switch(lpar, `1` = {
+    newcall <- if ((fname %in% gamlss:::.gamlss.bi.list)) call(dfun, 
+                                                               x1, mu = fitted(mod)[1], bd = bd[1]) else call(dfun, 
+                                                                                                              x1, mu = fitted(mod)[1])
+  }, `2` = {
+    newcall <- if ((fname %in% gamlss:::.gamlss.bi.list)) {
+      call(dfun, x1, mu = fitted(mod)[1], sigma = fitted(mod, 
+                                                         "sigma")[1], bd = bd[1])
+    } else {
+      call(dfun, x1, mu = fitted(mod)[1], sigma = fitted(mod, 
+                                                         "sigma")[1])
+    }
+  }, `3` = {
+    newcall <- if ((fname %in% gamlss:::.gamlss.bi.list)) {
+      call(dfun, x1, mu = fitted(mod)[1], sigma = fitted(mod, 
+                                                         "sigma")[1], nu = fitted(mod, "nu")[1], bd = bd[1])
+    } else {
+      call(dfun, x1, mu = fitted(mod)[1], sigma = fitted(mod, 
+                                                         "sigma")[1], nu = fitted(mod, "nu")[1])
+    }
+  }, `4` = {
+    newcall <- if ((fname %in% gamlss:::.gamlss.bi.list)) {
+      call(dfun, x1, mu = fitted(mod)[1], sigma = fitted(mod, 
+                                                         "sigma")[1], nu = fitted(mod, "nu")[1], tau = fitted(mod, 
+                                                                                                              "tau")[1], bd = bd[1])
+    } else {
+      call(dfun, x1, mu = fitted(mod)[1], sigma = fitted(mod, 
+                                                         "sigma")[1], nu = fitted(mod, "nu")[1], tau = fitted(mod, 
+                                                                                                              "tau")[1])
+    }
+  })
+  
+  switch(typeDist, Continuous = {
+    y1 <- eval(newcall)
+    xlim <- c(xmin, xmax)
+    main <- if (is.null(main)) paste("The ", deparse(subsY), 
+                                     " and the fitted ", FA$family[1], " distribution", 
+                                     sep = "") else main
+    if (!is.null(freq)) y <- rep(y, freq)
+    xlab <- if (is.null(xlab)) deparse(subsY) else xlab
+    ylab <- if (is.null(ylab)) paste("f()") else ylab
+    truehist(y, xlim = xlim, ylim = ylim, xlab = xlab, ylab = ylab, 
+             nbins = nbins, main = main, col = col.hist, lty = 3, 
+             border = border.hist, fg = fg.hist, col.main = col.main, 
+             col.lab = col.lab, col.axis = col.axis)
+    lines(x1, y1, col = line.col[1], lwd = line.wd, lty = line.ty[1], 
+          fg = gray(0.7))
+    if (density == TRUE) {
+      dens <- density(y)
+      lines(dens$x, dens$y, col = line.col[2], lwd = line.wd, 
+            lty = line.ty[2])
+    }
+  }, Discrete = {
+    if (fname %in% gamlss:::.gamlss.bi.list) {
+      if (all(bd == bd[1])) {
+        y1 <- eval(newcall)
+        tabley <- if (NCOL(y) == 1) table(y) else table(y[, 1])
+        dft <- data.frame(tabley)
+        if (!is.null(freq)) dft[, 2] <- freq
+        r <- barplot(dft[, 2]/sum(dft[, 2]), fg = fg.hist, 
+                     col = col.hist, axis.lty = 1, border = border.hist, 
+                     col.axis = col.axis, col.main = col.main, 
+                     col.lab = col.lab, ylim = ylim, xlim = xlim, 
+                     ylab = ylab, xlab = xlab, main = main)
+        yy1 <- y1[x1 %in% dft[[1]]]
+        lines(r, yy1, type = "h", col = line.col[1], 
+              lwd = line.wd, lty = line.ty[1])
+        points(r, yy1, col = line.col[1], pch = 21, lwd = 2)
+      } else {
+        xlim <- c(xmin, xmax)
+        main <- if (is.null(main)) paste("proportions of ", 
+                                         deparse(subsY), sep = "") else main
+        xlab <- if (is.null(xlab)) deparse(subsY) else xlab
+        ylab <- if (is.null(ylab)) paste("f()") else ylab
+        truehist(y1/bd, xlim = xlim, xlab = "proportions", 
+                 ylab = ylab, ylim = ylim, nbins = nbins, col = "gray", 
+                 lty = 3, border = border.hist, col.axis = col.axis, 
+                 col.main = col.main, col.lab = col.lab, main = main, 
+                 fg = fg.hist)
+        lines(fitted(mod), rep(1, length(fitted(mod))), 
+              type = "h", col = line.col, lwd = line.wd, 
+              lty = line.ty[1])
+        points(fitted(mod), rep(0, length(fitted(mod))), 
+               col = line.col, pch = 25)
+        points(fitted(mod), rep(1, length(fitted(mod))), 
+               col = line.col, pch = 24)
+      }
+    } else {
+      y1 <- eval(newcall)
+      fy <- if (is.null(freq)) factor(y, levels = x1) else factor(rep(y, 
+                                                                      freq), levels = x1)
+      notresy <- if (is.null(freq)) factor(y) else factor(rep(y, 
+                                                              freq))
+      dft <- data.frame(tabley <- xtabs(~fy))
+      main <- if (is.null(main)) paste("Barplot of the ", 
+                                       deparse(subsY), " and the fitted ", FA$family[2], 
+                                       " distribution", sep = "") else main
+      r <- barplot(tabley/sum(xtabs(~notresy)), fg = fg.hist, 
+                   col = col.hist, axis.lty = 1, border = border.hist, 
+                   col.axis = col.axis, col.main = col.main, col.lab = col.lab, 
+                   main = main, ylim = ylim, ylab = ylab, xlab = xlab)
+      yy1 <- y1[x1 %in% dft[[1]]]
+      lines(r, yy1, type = "h", col = line.col[1], lwd = line.wd, 
+            lty = line.ty[1])
+      points(r, yy1, col = line.col[1], pch = 21, lwd = 2)
+    }
+  }, Mixed = {
+    stop("Mixed distributions are not implemented yet")
+  })
+  
+  # --- MODIFICATION: Compute Standard Errors on the Default Link Scale ---
+  par_names <- names(FA$parameters)
+  links <- sapply(par_names, function(p) FA[[paste0(p, ".link")]])
+  
+  vcov_mat <- suppressWarnings(try(vcov(mod), silent = TRUE))
+  if (inherits(vcov_mat, "try-error")) {
+    se <- rep(NA_real_, lpar)
+    warning("Could not compute variance-covariance matrix for standard errors.")
+  } else {
+    se <- sqrt(diag(vcov_mat))
+  }
+  names(se) <- par_names
+  
+  # Extract link-scale estimates (works whether fitted via gamlssML or gamlss)
+  est_link <- sapply(par_names, function(p) coef(mod, what = p)[1])
+  names(est_link) <- par_names
+  
+  # Store results inside the returned model object
+  mod$se <- se
+  mod$param_table <- data.frame(
+    Parameter = par_names,
+    Link = links,
+    Estimate_Link = est_link,
+    Std_Error = se,
+    row.names = NULL
+  )
+  
+  cat("\nEstimated Parameters (Default Link Scale):\n")
+  print(mod$param_table, row.names = FALSE)
+  cat("\n")
+  
+  mod
+}
